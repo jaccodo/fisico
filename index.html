@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fisico</title>
+<meta name="theme-color" content="#12302a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fisico">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Manrope:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box}
+:root{
+  --bg:#f3f5f2; --surface:#ffffff; --fg:#13201c; --muted:#5d6a65; --line:#dfe5e1; --soft:#ecf1ee;
+  --band:#12302a; --band-fg:#f4f1e8; --band-muted:#9fb5ad;
+  --accent:#12302a; --on-accent:#ffffff;
+  --gold:#b07d1c; --gold-band:#e2b457; --gold-soft:#f7eed9;
+  --good:#17804a; --good-soft:#e2f3e9; --bad:#c0392b; --warn:#8a5a00; --warn-soft:#fdf0d3;
+  --s-corsa:#257de0; --s-tennis:#f47230; --s-altro:#00b894; --s-peso:#257de0; --grid:#e7e7e7;
+  --f-display:"Fraunces", Georgia, serif;
+  --f-body:"Manrope", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0b1311; --surface:#14201c; --fg:#e9efec; --muted:#9db0a8; --line:#24352f; --soft:#1a2a25;
+  --band:#0e241f; --band-fg:#f4f1e8; --band-muted:#8ea79e;
+  --accent:#e9efec; --on-accent:#0f1a17;
+  --gold:#e2b457; --gold-band:#e2b457; --gold-soft:#2e2614;
+  --good:#45b97c; --good-soft:#12291d; --bad:#f07468; --warn:#f0c15f; --warn-soft:#382a10;
+  --s-corsa:#338ced; --s-tennis:#e76624; --s-altro:#00a888; --s-peso:#338ced; --grid:#303030; color-scheme:dark}}
+[hidden]{display:none!important}
+html,body{overscroll-behavior-y:none}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.4;-webkit-tap-highlight-color:transparent}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--band)}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.num{font-variant-numeric:tabular-nums}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--band);color:var(--band-fg);box-shadow:0 6px 18px -12px rgba(0,0,0,.55)}
+.hbar{max-width:680px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;padding:12px 16px}
+h1{font-family:var(--f-display);font-weight:700;font-size:1.45rem;margin:0}
+.cloud{position:relative;height:36px;border-radius:18px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:var(--band-fg);font-weight:700;font-size:.82rem;padding:0 12px 0 30px}
+.cloud::before{content:"";position:absolute;left:10px;top:11px;width:14px;height:14px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 19h11a4 4 0 0 0 .6-7.95A6 6 0 0 0 7.1 9.02 5 5 0 0 0 7 19z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 19h11a4 4 0 0 0 .6-7.95A6 6 0 0 0 7.1 9.02 5 5 0 0 0 7 19z'/%3E%3C/svg%3E") center/contain no-repeat}
+.cloud i{position:absolute;left:21px;top:20px;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--band);background:var(--gold-band)}
+.cloud.ok i{background:#45b97c}
+main .wrap{max-width:680px;margin:0 auto;padding:14px 14px calc(96px + env(safe-area-inset-bottom,0px))}
+.banner{margin:0 0 12px;padding:10px 12px;border-radius:12px;font-size:.85rem;background:var(--warn-soft);color:var(--warn)}
+.banner button{border:1px solid currentColor;background:transparent;border-radius:8px;padding:3px 8px;margin-left:6px;font-weight:700;color:inherit}
+.banner.info{background:var(--soft);color:var(--muted)}
+
+/* navigazione giorno / periodo */
+.daynav,.pnav{display:flex;align-items:center;gap:8px;margin:2px 0 12px}
+.nav{width:42px;height:42px;flex:none;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:1.4rem;line-height:1}
+.nav:disabled{opacity:.35;cursor:default}
+.dt,.ptitle{flex:1;min-width:0;height:48px;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:12px}
+.dt b,.ptitle{font-family:var(--f-display);font-size:1.3rem;font-weight:700}
+.dt span{font-size:.8rem;color:var(--muted)}
+.dt:hover,.ptitle:hover{background:var(--soft)}
+
+/* riquadro principale */
+.hero{background:var(--band);color:var(--band-fg);border-radius:18px;padding:18px 18px 16px}
+.hero h3{margin:0;font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--band-muted)}
+.hero .big{font-family:var(--f-display);font-size:2.6rem;font-weight:700;line-height:1.05;margin:4px 0 2px}
+.hero .big small{font-size:1.1rem;color:var(--band-muted);font-weight:600}
+.hero .sub{font-size:.88rem;color:var(--band-muted)}
+.hero .sub b{color:var(--band-fg)}
+.prog{height:10px;border-radius:5px;background:rgba(255,255,255,.12);margin:14px 0 8px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--gold-band);border-radius:5px}
+.hero .row{display:flex;justify-content:space-between;gap:10px;font-size:.82rem;color:var(--band-muted);flex-wrap:wrap}
+.hero .row b{color:var(--band-fg)}
+.hero .stato{font-weight:700}
+.hero .stato.su{color:#7fd3a4}.hero .stato.giu{color:#f3b2a9}
+.hero button.lnk{background:transparent;border:1px solid rgba(255,255,255,.3);color:var(--band-fg);border-radius:10px;padding:8px 12px;font-weight:700;margin-top:12px}
+
+.sec{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:24px 2px 10px}
+.sec h2{font-family:var(--f-display);font-size:1.2rem;font-weight:600;margin:0}
+.sec .meta{font-size:.8rem;color:var(--muted)}
+.btn{height:42px;border-radius:12px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);font-weight:700;padding:0 16px;white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--fg);border-color:var(--line)}
+.btn.danger{background:transparent;color:var(--bad);border-color:var(--line)}
+.btn.sm{height:36px;padding:0 12px;font-size:.88rem}
+.btn:disabled{opacity:.5;cursor:default}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.empty{padding:20px 16px;text-align:center;color:var(--muted);font-size:.9rem}
+.hint{font-size:.78rem;color:var(--muted);margin:8px 2px 0}
+.hint.c{text-align:center;margin:-6px 0 10px}
+
+/* foto */
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ph{position:relative;aspect-ratio:3/4;border-radius:14px;overflow:hidden;background:var(--soft);border:1px solid var(--line)}
+.ph img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.ph .tag{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.55);color:#fff;font-size:.72rem;font-weight:700;padding:3px 8px;border-radius:8px}
+.ph-b{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px;background:linear-gradient(transparent,rgba(0,0,0,.55))}
+.ph-b button{flex:1;height:32px;border-radius:9px;border:0;background:rgba(255,255,255,.9);color:#13201c;font-weight:700;font-size:.8rem}
+.ph.vuota{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:2px dashed var(--line);font-weight:700;color:var(--fg);width:100%}
+.ph.vuota .plus{font-size:2.2rem;line-height:1;color:var(--gold)}
+.ph.vuota small{font-weight:500;color:var(--muted)}
+
+/* form */
+.form label{display:block}
+.fl{display:block;font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:12px 0 5px}
+.form > label:first-child .fl,.form .two:first-child .fl{margin-top:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.in{width:100%;height:46px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--surface);font-size:1rem}
+.in.big{font-family:var(--f-display);font-size:1.35rem;font-weight:700}
+.in.big::placeholder{font-family:var(--f-body);font-size:.9rem;font-weight:500}
+textarea.in{height:auto;min-height:56px;padding:10px 12px;resize:vertical;font-size:.95rem}
+select.in{appearance:auto}
+.in:focus{outline:2px solid var(--accent);outline-offset:1px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{height:38px;min-width:42px;padding:0 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);font-weight:700}
+.chip.on{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+.sugg{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.sugg button{border:1px dashed var(--gold);background:var(--gold-soft);color:var(--fg);border-radius:9px;padding:4px 9px;font-size:.8rem;font-weight:600}
+.err{color:var(--bad);font-size:.85rem;font-weight:600;margin:8px 0 0}
+
+/* sport */
+.att{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.att:last-child{border-bottom:0}
+.att .ico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:1.2rem;flex:none;background:var(--soft)}
+.att .t{font-weight:700}
+.att .d{font-size:.82rem;color:var(--muted)}
+.att .min{margin-left:auto;font-family:var(--f-display);font-weight:700;font-size:1.15rem}
+
+/* obiettivi della settimana */
+.goal{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 10px;padding:7px 0}
+.goal .n{font-weight:600;font-size:.9rem}
+.goal .v{font-weight:700;font-size:.88rem}
+.goal .bar{grid-column:1/-1;height:8px;border-radius:4px;background:var(--soft);overflow:hidden}
+.goal .bar i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.goal.fatto .bar i{background:var(--good)}
+.goal.fatto .v{color:var(--good)}
+.goal .ok{font-size:.72rem;font-weight:700;color:var(--good)}
+
+/* segmenti */
+.seg{display:flex;background:var(--soft);border-radius:12px;padding:3px;margin-bottom:10px}
+.seg button{flex:1;height:36px;border:0;background:transparent;border-radius:9px;font-weight:700;color:var(--muted);font-size:.88rem}
+.seg button.on{background:var(--surface);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+/* confronto */
+.sel{margin-bottom:12px}
+.sel .fl{margin-top:0}
+.stage{position:relative;aspect-ratio:3/4;border-radius:16px;overflow:hidden;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;max-width:480px;margin:0 auto}
+.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.stage .handle{position:absolute;top:0;bottom:0;width:2px;background:#fff;transform:translateX(-1px);box-shadow:0 0 6px rgba(0,0,0,.5)}
+.stage .handle::after{content:"‹ ›";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;background:#fff;color:#13201c;display:grid;place-items:center;font-weight:800;font-size:1rem;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.stage .lab{position:absolute;bottom:10px;background:rgba(0,0,0,.6);color:#fff;font-size:.75rem;font-weight:700;padding:4px 8px;border-radius:8px}
+.side{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.side figure{margin:0}
+.side img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;display:block;background:#000}
+.side figcaption{font-size:.8rem;color:var(--muted);text-align:center;margin-top:4px}
+.tl .over{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.6);color:#fff;padding:6px 10px;border-radius:10px;font-weight:700;font-size:.9rem;line-height:1.25}
+.tl .over small{display:block;font-weight:500;font-size:.75rem;opacity:.85}
+.tlctl{display:flex;align-items:center;gap:10px;margin:12px auto 0;max-width:480px}
+.tlctl input[type=range]{flex:1}
+.delta{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.tile .k{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.tile .v{font-family:var(--f-display);font-size:1.35rem;font-weight:700;margin-top:2px}
+.tile .s{font-size:.75rem;color:var(--muted)}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
+@media (min-width:560px){.tiles{grid-template-columns:repeat(4,1fr)}}
+
+/* grafici */
+.ch{margin-bottom:12px;padding:12px 12px 8px}
+.ch h3{margin:0 2px 2px;font-size:.95rem}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.75rem;color:var(--muted);margin:2px 2px 6px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key .sw{width:12px;height:12px;border-radius:3px;display:inline-block}
+.key .ln{width:16px;height:0;border-top:2px solid var(--s-peso);display:inline-block}
+.key .ln.dash{border-top:2px dashed var(--muted)}
+.key .dot{width:8px;height:8px;border-radius:50%;background:var(--s-peso);opacity:.45;display:inline-block}
+.chart{position:relative;touch-action:pan-y}
+.chart svg{display:block;width:100%;overflow:visible}
+.chart text{font-family:var(--f-body);font-size:10.5px;fill:var(--muted)}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--fg);color:var(--bg);font-size:.78rem;padding:6px 9px;border-radius:9px;white-space:nowrap;transform:translateX(-50%);box-shadow:0 4px 14px -4px rgba(0,0,0,.4);z-index:2;line-height:1.35}
+.tip b{font-weight:700}
+.tip .sq{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+details{margin-top:6px;font-size:.85rem}
+summary{cursor:pointer;color:var(--muted);font-weight:600;padding:4px 2px}
+table{width:100%;border-collapse:collapse;font-size:.82rem;margin-top:6px}
+th,td{text-align:right;padding:5px 6px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:700}
+
+/* diario / calendario */
+#cal{touch-action:pan-y}
+.cgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cgrid .wd{text-align:center;font-size:.72rem;font-weight:700;color:var(--muted);padding:2px 0}
+.cday{position:relative;aspect-ratio:3/4;border-radius:10px;border:1px solid var(--line);background:var(--surface);padding:0;overflow:hidden;display:block;text-align:left}
+.cday.fuori{visibility:hidden}
+.cday .n{position:absolute;left:5px;top:3px;font-size:.75rem;font-weight:700;z-index:1}
+.cday.foto .n{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.cday .bg{position:absolute;inset:0;background-size:cover;background-position:center}
+.cday .p{position:absolute;left:0;right:0;bottom:0;font-size:.64rem;font-weight:700;padding:2px 4px;background:rgba(255,255,255,.85);color:#13201c;text-align:center}
+.cday .sp{position:absolute;right:4px;top:4px;display:flex;gap:2px;z-index:1}
+.cday .sp i{width:7px;height:7px;border-radius:50%;border:1px solid #fff}
+.cday.oggi{outline:2px solid var(--gold);outline-offset:1px}
+.cday.futuro{opacity:.45}
+.ygrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media (min-width:560px){.ygrid{grid-template-columns:repeat(4,1fr)}}
+.mini{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px;text-align:left;display:flex;flex-direction:column;justify-content:flex-start}
+.mini h4{margin:0 0 5px;font-size:.82rem;text-transform:capitalize}
+.mini .g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.mini .g i{aspect-ratio:1;border-radius:2px;background:var(--soft)}
+.mini .g i.x{visibility:hidden}
+.mini .g i.f{background:var(--gold)}
+.mini .g i.s{box-shadow:inset 0 0 0 1.5px var(--s-corsa)}
+.mini .g i.t{outline:1.5px solid var(--fg)}
+.mini .c{font-size:.7rem;color:var(--muted);margin-top:5px}
+.mini.cur{border-color:var(--gold)}
+.anni{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.anno{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:14px;text-align:left}
+.anno b{font-family:var(--f-display);font-size:1.4rem}
+.anno div{font-size:.8rem;color:var(--muted);margin-top:4px}
+.anno.vuoto{opacity:.55}
+
+/* obiettivi */
+.tappa{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.tappa:last-child{border-bottom:0}
+.tappa .bx{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;flex:none;font-size:.8rem;font-weight:800}
+.tappa.ok .bx{background:var(--good);border-color:var(--good);color:#fff}
+.tappa.ok .bx::before{content:"✓"}
+.tappa.prox .bx{border-color:var(--gold)}
+.tappa .t{font-weight:700}
+.tappa .d{font-size:.8rem;color:var(--muted)}
+.tappa .v{margin-left:auto;font-family:var(--f-display);font-weight:700;font-size:1.1rem}
+.tips{padding:4px 14px}
+.tips p{margin:10px 0;font-size:.88rem}
+.tips b{display:block}
+
+/* barra in basso */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:center;padding:4px 4px max(6px,env(safe-area-inset-bottom,0px))}
+.tabs .in-t{display:flex;width:100%;max-width:680px}
+.tabs button{flex:1;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:.68rem;font-weight:700;color:var(--muted);border-radius:12px}
+.tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabs button.on{color:var(--fg)}
+.tabs button.on svg{stroke:var(--gold)}
+
+/* finestre */
+dialog{border:0;padding:0;background:transparent;max-width:none;max-height:none;width:100%;height:100%;margin:0}
+dialog::backdrop{background:rgba(6,12,10,.6)}
+.sheet{position:absolute;left:0;right:0;bottom:0;margin:0 auto;max-width:520px;background:var(--surface);color:var(--fg);border-radius:20px 20px 0 0;padding:18px 18px max(18px,env(safe-area-inset-bottom,0px));max-height:94vh;overflow:auto;box-shadow:0 -10px 40px -10px rgba(0,0,0,.4)}
+.sheet h2{font-family:var(--f-display);font-size:1.3rem;margin:0 0 4px}
+.sheet .lead{font-size:.85rem;color:var(--muted);margin:0 0 6px}
+.actions{display:flex;justify-content:space-between;gap:10px;margin-top:20px;flex-wrap:wrap}
+.actions .r{display:flex;gap:8px;margin-left:auto}
+.stat{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:.88rem;margin-top:10px}
+.stat b{font-weight:700}
+.prg{font-size:.85rem;color:var(--muted);margin-top:10px;min-height:1.2em}
+
+/* fotocamera */
+.cam{background:#000;color:#fff}
+.camwrap{position:absolute;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+.camtop{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;gap:10px}
+.camtop b{font-size:1rem}
+.camtop button,.camrow button:not(.shoot):not(.btn){height:40px;min-width:40px;border-radius:20px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font-weight:700;padding:0 12px}
+.camframe{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.camframe .box{position:relative;height:100%;max-width:100%;aspect-ratio:3/4;overflow:hidden;background:#111}
+.camframe video,.camframe .box img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.camframe video.mirror{transform:scaleX(-1)}
+#camGhost{pointer-events:none;mix-blend-mode:normal}
+.camgrid{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent calc(50% - .5px),rgba(255,255,255,.35) calc(50% - .5px),rgba(255,255,255,.35) calc(50% + .5px),transparent calc(50% + .5px)),linear-gradient(transparent calc(33.3% - .5px),rgba(255,255,255,.25) calc(33.3% - .5px),rgba(255,255,255,.25) calc(33.3% + .5px),transparent calc(33.3% + .5px),transparent calc(66.6% - .5px),rgba(255,255,255,.25) calc(66.6% - .5px),rgba(255,255,255,.25) calc(66.6% + .5px),transparent calc(66.6% + .5px))}
+.count{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--f-display);font-size:6rem;font-weight:700;text-shadow:0 4px 20px rgba(0,0,0,.6)}
+.camerr{position:absolute;left:16px;right:16px;top:40%;text-align:center;background:rgba(0,0,0,.7);padding:14px;border-radius:12px;font-size:.9rem}
+.camctl{padding:10px 16px 14px}
+.ghostctl{display:flex;align-items:center;gap:10px;font-size:.82rem;font-weight:700;margin-bottom:10px}
+.ghostctl input{flex:1}
+.camrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.shoot{width:72px;height:72px;border-radius:50%;border:5px solid #fff;background:rgba(255,255,255,.25)}
+.shoot:active{background:#fff}
+.camrow .btn{flex:1;height:50px}
+.camrow .btn.ghost{color:#fff;border-color:rgba(255,255,255,.4)}
+.camrow .btn:not(.ghost){background:#fff;color:#13201c;border-color:#fff}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .3s}
+.flash.go{opacity:.85;transition:none}
+.zoomimg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px}
+.zoomimg img{max-width:100%;max-height:calc(100% - 60px);border-radius:12px}
+.zoomimg p{color:#fff;margin:0;font-weight:700}
+</style>
+</head>
+<body>
+<header><div class="hbar"><h1>Fisico</h1><button id="syncBtn" class="cloud" aria-label="Backup su Google Drive"><i></i><span id="syncTxt">Backup</span></button></div></header>
+
+<main>
+<!-- OGGI -->
+<section id="v-oggi" class="view wrap">
+  <div id="demoBanner" class="banner info" hidden>Modalità prova: dati e foto inventati, il backup è spento.</div>
+  <div id="bkBanner" class="banner" hidden><span id="bkTxt">Il backup su Drive non è aggiornato.</span><button id="bkBannerBtn">Fai backup</button></div>
+  <div class="daynav"><button id="dayPrev" class="nav" aria-label="Giorno prima">‹</button><button id="dayTitleBtn" class="dt" aria-label="Apri il diario"><b id="dayTitle">Oggi</b><span id="daySub"></span></button><button id="dayNext" class="nav" aria-label="Giorno dopo">›</button></div>
+  <div id="hero" class="hero"></div>
+  <div class="sec"><h2>Foto</h2><span class="meta" id="fotoMeta"></span></div>
+  <div id="fotoGrid" class="fgrid"></div>
+  <p class="hint">Stessa ora (meglio la mattina), stessa luce, stessa distanza: la sagoma della foto precedente ti aiuta a rimetterti uguale.</p>
+  <div class="sec"><h2>Misure</h2><span class="meta" id="salvato"></span></div>
+  <div class="card form">
+    <div class="two">
+      <label><span class="fl">Peso (kg)</span><input id="inPeso" class="in big num" inputmode="decimal" autocomplete="off" placeholder="es. 86,4"></label>
+      <label><span class="fl">Giro vita (cm)</span><input id="inVita" class="in big num" inputmode="decimal" autocomplete="off" placeholder="1 volta a sett."></label>
+    </div>
+    <span class="fl">Energia oggi</span><div id="energia" class="chips"></div>
+    <label><span class="fl">Nota</span><textarea id="inNota" class="in" rows="2" placeholder="Cena fuori, dormito poco, partita lunga…"></textarea></label>
+  </div>
+  <div class="sec"><h2>Sport</h2><button id="addAtt" class="btn sm">+ Aggiungi</button></div>
+  <div id="attList" class="list"></div>
+  <p class="hint">Per ora a mano. Il prossimo passo è prenderlo da Strava, dove il Garmin già si sincronizza.</p>
+  <div class="sec"><h2>Questa settimana</h2><span class="meta" id="settMeta"></span></div>
+  <div id="settOggi" class="card"></div>
+</section>
+
+<!-- CONFRONTO -->
+<section id="v-confronto" class="view wrap" hidden>
+  <div class="seg" id="confPosa"></div>
+  <div class="seg" id="confModo"></div>
+  <div id="confSel" class="two sel"><label><span class="fl">Prima</span><select id="confA" class="in"></select></label><label><span class="fl">Dopo</span><select id="confB" class="in"></select></label></div>
+  <div id="confStage"></div>
+  <div id="confDelta" class="delta"></div>
+</section>
+
+<!-- ANDAMENTO -->
+<section id="v-andamento" class="view wrap" hidden>
+  <div class="pnav" id="anNav"><button class="nav" id="anPrev" aria-label="Periodo prima">‹</button><button id="anTitle" class="ptitle"></button><button class="nav" id="anNext" aria-label="Periodo dopo">›</button></div>
+  <div class="seg" id="anLiv"></div>
+  <div id="anTiles" class="tiles"></div>
+  <div class="card ch"><h3>Peso</h3><div class="key"><span><i class="ln"></i>media 7 giorni</span><span><i class="dot"></i>pesate</span><span><i class="ln dash"></i>piano e obiettivo</span></div><div id="chPeso" class="chart"></div></div>
+  <div class="card ch"><h3>Giro vita</h3><div class="key"><span><i class="ln"></i>misure (cm)</span><span><i class="ln dash"></i>obiettivo</span></div><div id="chVita" class="chart"></div></div>
+  <div class="card ch"><h3>Sport, minuti</h3><div class="key" id="sportKey"></div><div id="chSport" class="chart"></div><details><summary>Mostra tabella</summary><div id="sportTab"></div></details></div>
+</section>
+
+<!-- DIARIO -->
+<section id="v-diario" class="view wrap" hidden>
+  <div class="pnav"><button class="nav" id="calPrev" aria-label="Prima">‹</button><button id="calTitle" class="ptitle"></button><button class="nav" id="calNext" aria-label="Dopo">›</button></div>
+  <p class="hint c" id="calHint"></p>
+  <div id="cal"></div>
+</section>
+
+<!-- OBIETTIVI -->
+<section id="v-obiettivi" class="view wrap" hidden>
+  <div id="obHero" class="hero"></div>
+  <div class="sec"><h2>Tappe</h2><span class="meta">ogni 5% del peso di partenza</span></div>
+  <div id="tappe" class="list"></div>
+  <div class="sec"><h2>Ogni settimana</h2><span class="meta" id="settMeta2"></span></div>
+  <div id="settOb" class="card"></div>
+  <div class="sec"><h2>I tuoi numeri</h2><span class="meta" id="obSalvato"></span></div>
+  <div class="card form" id="obForm">
+    <div class="two">
+      <label><span class="fl">Altezza (cm)</span><input id="obAltezza" class="in num" inputmode="decimal" placeholder="es. 180"></label>
+      <label><span class="fl">Data di inizio</span><input id="obInizio" class="in" type="date"></label>
+    </div>
+    <div class="two">
+      <label><span class="fl">Peso di partenza</span><input id="obPesoIni" class="in num" inputmode="decimal" placeholder="kg"></label>
+      <label><span class="fl">Peso obiettivo</span><input id="obPesoOb" class="in num" inputmode="decimal" placeholder="kg"></label>
+    </div>
+    <div class="sugg" id="suggPeso"></div>
+    <div class="two">
+      <label><span class="fl">Vita di partenza</span><input id="obVitaIni" class="in num" inputmode="decimal" placeholder="cm"></label>
+      <label><span class="fl">Vita obiettivo</span><input id="obVitaOb" class="in num" inputmode="decimal" placeholder="cm"></label>
+    </div>
+    <div class="sugg" id="suggVita"></div>
+    <span class="fl">Ritmo di calo</span><div id="obRitmo" class="chips"></div>
+    <p class="hint" id="ritmoHint"></p>
+    <span class="fl">Obiettivi della settimana</span>
+    <div class="two">
+      <label><span class="fl">Allenamenti</span><input id="obSess" class="in num" inputmode="numeric"></label>
+      <label><span class="fl">Minuti di sport</span><input id="obMin" class="in num" inputmode="numeric"></label>
+    </div>
+    <div class="two">
+      <label><span class="fl">Giorni con foto</span><input id="obFoto" class="in num" inputmode="numeric"></label>
+      <label><span class="fl">Mattine sulla bilancia</span><input id="obPesate" class="in num" inputmode="numeric"></label>
+    </div>
+  </div>
+  <div class="sec"><h2>Come arrivarci</h2></div>
+  <div class="card tips">
+    <p><b>Guarda la media, non il giorno</b>Il peso del singolo giorno balla di 1–2 kg per acqua, sale e carboidrati. Conta la linea della media a 7 giorni.</p>
+    <p><b>Non scendere troppo in fretta</b>Con tennis e corsa conviene stare tra 0,5% e 0,75% del peso a settimana, così perdi grasso e non forza o fiato.</p>
+    <p><b>Proteine a ogni pasto</b>Aiutano a non perdere muscolo mentre sei in calo e tengono a bada la fame dopo l'allenamento.</p>
+    <p><b>Il giro vita conta quanto la bilancia</b>Se metti muscolo il peso può restare fermo mentre la vita scende. Punta ad avere la vita sotto metà dell'altezza.</p>
+    <p><b>Dormi</b>Poco sonno vuol dire più fame il giorno dopo. Se l'energia segna 1 o 2 per giorni di fila, rallenta.</p>
+  </div>
+  <p class="hint">Sono indicazioni generali: se hai problemi di salute o vuoi una dieta su misura, senti il medico o un nutrizionista.</p>
+</section>
+</main>
+
+<nav class="tabs" aria-label="Sezioni"><div class="in-t">
+  <button data-tab="oggi" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg>Oggi</button>
+  <button data-tab="confronto"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>Confronto</button>
+  <button data-tab="andamento"><svg viewBox="0 0 24 24"><path d="M3 5l6 6 4-3 8 9"/><path d="M3 20h18"/></svg>Andamento</button>
+  <button data-tab="diario"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Diario</button>
+  <button data-tab="obiettivi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>Obiettivi</button>
+</div></nav>
+
+<!-- fotocamera -->
+<dialog id="dlgCam" class="cam"><div class="camwrap">
+  <div class="camtop"><button id="camClose" aria-label="Chiudi">✕</button><b id="camTitle"></b><button id="camFlip" aria-label="Cambia fotocamera">⇄</button></div>
+  <div class="camframe"><div class="box" id="camBox">
+    <video id="camVideo" playsinline muted autoplay></video>
+    <img id="camGhost" alt="">
+    <div class="camgrid"></div>
+    <img id="camShot" alt="" hidden>
+    <div id="camCount" class="count" hidden></div>
+    <div id="camFlash" class="flash"></div>
+    <p id="camErr" class="camerr" hidden>Non riesco ad aprire la fotocamera. Puoi caricare una foto dalla galleria.</p>
+  </div></div>
+  <div class="camctl" id="camCtl">
+    <label class="ghostctl" id="ghostCtl">Sagoma <input type="range" id="camOpa" min="0" max="80" value="35"></label>
+    <div class="camrow"><button id="camGal">Galleria</button><button id="camShoot" class="shoot" aria-label="Scatta"></button><button id="camTimer">⏱ No</button></div>
+  </div>
+  <div class="camctl" id="camRev" hidden><div class="camrow"><button id="camRedo" class="btn ghost">Rifai</button><button id="camUse" class="btn">Usa questa</button></div></div>
+  <input type="file" id="camFile" accept="image/*" hidden>
+</div></dialog>
+
+<!-- foto ingrandita -->
+<dialog id="dlgZoom" class="cam"><div class="zoomimg" id="zoomBox"><img id="zoomImg" alt=""><p id="zoomCap"></p><button class="btn ghost" id="zoomClose" style="color:#fff;border-color:rgba(255,255,255,.4)">Chiudi</button></div></dialog>
+
+<!-- sport -->
+<dialog id="dlgAtt"><div class="sheet form">
+  <h2 id="attTitle">Allenamento</h2>
+  <span class="fl">Tipo</span><div id="attTipo" class="chips"></div>
+  <div class="two">
+    <label><span class="fl">Minuti</span><input id="attMin" class="in big num" inputmode="numeric" placeholder="60"></label>
+    <label id="attKmL"><span class="fl">Km</span><input id="attKm" class="in big num" inputmode="decimal" placeholder="8,5"></label>
+  </div>
+  <label><span class="fl">Nota</span><input id="attNota" class="in" placeholder="Partita, ripetute, lento…"></label>
+  <p class="err" id="attErr" hidden></p>
+  <div class="actions"><button class="btn danger" id="attDel">Elimina</button><div class="r"><button class="btn ghost" id="attCancel">Annulla</button><button class="btn" id="attOk">Salva</button></div></div>
+</div></dialog>
+
+<!-- backup -->
+<dialog id="dlgSync"><div class="sheet">
+  <h2>Backup su Google Drive</h2>
+  <p class="lead">Foto e dati stanno sul telefono. Il backup li copia nella cartella <b>backup Fisico Personale</b> del tuo Drive: le foto una per una, i numeri in dati.json.</p>
+  <div class="stat" id="syncStat"></div>
+  <p class="prg" id="syncPrg"></p>
+  <p class="err" id="syncErr" hidden></p>
+  <div class="actions"><button class="btn ghost" id="syncRest">Ripristina da Drive</button><div class="r"><button class="btn ghost" id="syncClose">Chiudi</button><button class="btn" id="syncGo">Fai backup ora</button></div></div>
+</div></dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
