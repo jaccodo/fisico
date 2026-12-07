@@ -6,7 +6,7 @@ const CARTELLA = 'backup Fisico Personale';
 const POSE = [{ id: 'fronte', nome: 'Fronte' }, { id: 'profilo', nome: 'Profilo' }];
 const TIPI = { corsa: { nome: 'Corsa', ico: '🏃' }, tennis: { nome: 'Tennis', ico: '🎾' }, altro: { nome: 'Altro', ico: '💪' } };
 const RITMI = [{ v: 0.5, n: 'Tranquillo' }, { v: 0.75, n: 'Deciso' }, { v: 1, n: 'Massimo' }];
-const DEF = { altezza: null, dataInizio: null, pesoIniziale: null, pesoObiettivo: null, vitaIniziale: null, vitaObiettivo: null, ritmo: 0.5, sessSett: 3, minSett: 150, fotoSett: 6, pesateSett: 5 };
+const DEF = { altezza: null, nascita: null, sesso: null, dataInizio: null, pesoIniziale: null, pesoObiettivo: null, vitaIniziale: null, vitaObiettivo: null, ritmo: 0.5, sessSett: 3, minSett: 150, fotoSett: 6, pesateSett: 5 };
 const SYNC0 = { folder: null, fotoFolder: null, datiId: null, files: {}, cestino: [], ultimo: null, sporco: false, email: null };
 
 /* ---------- date e numeri ---------- */
@@ -114,6 +114,28 @@ function tappe() {
   return out;
 }
 function ritmoReale() { const u = mediaFinoA(today()); if (!u) return null; const p = media7(addDays(u.d, -28)); return p == null ? null : (p - u.v) / 4; }
+function eta(d = today()) {
+  if (!S.set.nascita) return null;
+  const n = parse(S.set.nascita), x = parse(d); let a = x.getFullYear() - n.getFullYear();
+  if (x.getMonth() < n.getMonth() || (x.getMonth() === n.getMonth() && x.getDate() < n.getDate())) a--;
+  return a;
+}
+// Metabolismo a riposo (Mifflin-St Jeor)
+function bmr(peso, d) { const a = eta(d), h = S.set.altezza, sx = S.set.sesso; if (a == null || !h || !sx || !peso) return null; return 10 * peso + 6.25 * h - 5 * a + (sx === 'm' ? 5 : -161); }
+// Calorie dello sport: corsa ≈ 1 kcal per kg per km; tennis e altro con i MET
+const MET = { tennis: 7.3, altro: 5, corsa: 9.8 };
+const kcalAtt = (a, peso) => !peso ? 0 : a.tipo === 'corsa' && a.km ? a.km * peso : (MET[a.tipo] || 5) * peso * (a.min || 0) / 60;
+function pesoRif(d) { return mediaFinoA(d)?.v ?? inizio().peso ?? null; }
+function bilancio(d) {
+  const peso = pesoRif(d), base = bmr(peso, d); if (base == null) return null;
+  const vita = base * 0.2, sport = attDel(d).reduce((q, a) => q + kcalAtt(a, peso), 0), consumo = base + vita + sport;
+  const rk = S.set.pesoObiettivo != null && peso > S.set.pesoObiettivo ? ritmoKg() : null;
+  const deficit = rk ? Math.min(1000, rk * 7700 / 7) : 0;
+  const minimo = Math.max(base, S.set.sesso === 'm' ? 1500 : 1200);
+  return { peso, base, vita, sport, consumo, deficit, mangia: Math.max(minimo, consumo - deficit), limitato: consumo - deficit < minimo };
+}
+const grassoStimato = (bmi, a) => S.set.sesso && a != null ? 1.2 * bmi + 0.23 * a - 10.8 * (S.set.sesso === 'm' ? 1 : 0) - 5.4 : null;
+const kc = v => v == null ? '—' : Math.round(v / 10) * 10 > 0 ? (Math.round(v / 10) * 10).toLocaleString('it-IT') : '0';
 function serieFoto() { let n = 0, k = haFoto(today()) ? today() : addDays(today(), -1); while (haFoto(k)) { n++; k = addDays(k, -1); } return n; }
 function settimanaDi(d) { const wd = (parse(d).getDay() + 6) % 7; const lun = addDays(d, -wd); return [...Array(7)].map((_, i) => addDays(lun, i)); }
 
@@ -187,7 +209,7 @@ function renderOggi() {
   $('dayTitle').textContent = d === today() ? 'Oggi' : d === addDays(today(), -1) ? 'Ieri' : cap(GSETT[parse(d).getDay()]);
   $('daySub').textContent = fmtLungo(d);
   $('dayNext').disabled = d >= today();
-  $('setupCard').hidden = S.set.altezza != null || DEMO;
+  renderSetup();
   $('hero').innerHTML = heroPeso(d);
   renderStravaBar();
   const sf = serieFoto();
@@ -204,15 +226,40 @@ function renderOggi() {
   const att = attDel(d);
   $('attList').innerHTML = att.length ? att.map(a => `<div class="att" data-att="${a.id}"><span class="ico" aria-hidden="true">${TIPI[a.tipo].ico}</span><div style="min-width:0"><div class="t">${TIPI[a.tipo].nome}${a.fonte === 'strava' ? '<span class="badge">STRAVA</span>' : ''}</div><div class="d">${[a.km ? `${f1(a.km)} km` : '', a.km && a.min ? `${passo(a)} /km` : '', a.fc ? `♥ ${Math.round(a.fc)}` : '', esc(a.nota)].filter(Boolean).join(' · ') || 'Tocca per modificare'}</div></div><span class="min num">${a.min || 0}′</span></div>`).join('')
     : `<div class="empty">Niente sport ${d === today() ? 'oggi' : 'questo giorno'}.</div>`;
+  renderBilancio(d);
   renderSettimana($('settOggi'), $('settMeta'), d);
   $('salvato').textContent = '';
 }
+let setupSx = null;
+function renderSetup() {
+  const manca = S.set.altezza == null || !S.set.nascita || !S.set.sesso;
+  $('setupCard').hidden = !manca || DEMO; if (!manca) return;
+  if (document.activeElement !== $('setupAltezza') && S.set.altezza) $('setupAltezza').value = S.set.altezza;
+  if (document.activeElement !== $('setupNascita') && S.set.nascita) $('setupNascita').value = S.set.nascita;
+  setupSx = setupSx || S.set.sesso;
+  [...$('setupSesso').children].forEach(b => b.classList.toggle('on', b.dataset.sx === setupSx));
+}
+$('setupSesso').onclick = e => { const b = e.target.closest('[data-sx]'); if (b) { setupSx = b.dataset.sx; renderSetup(); } };
 $('setupOk').onclick = async () => {
-  const v = num($('setupAltezza').value);
-  if (v == null || v < 100 || v > 230) { $('setupErr').hidden = false; $('setupErr').textContent = 'Scrivi l\'altezza in centimetri, per esempio 180.'; return; }
-  $('setupErr').hidden = true; S.set.altezza = Math.round(v); await idb.put('kv', S.set, 'set'); await sporca(); renderOggi();
+  const v = num($('setupAltezza').value), n = $('setupNascita').value, err = t => { $('setupErr').hidden = false; $('setupErr').textContent = t; };
+  if (v == null || v < 100 || v > 230) return err('Scrivi l\'altezza in centimetri, per esempio 180.');
+  if (!n || n > addDays(today(), -365 * 10) || n < '1920-01-01') return err('Metti la tua data di nascita.');
+  if (!setupSx) return err('Scegli Uomo o Donna: cambia il calcolo del metabolismo.');
+  $('setupErr').hidden = true; Object.assign(S.set, { altezza: Math.round(v), nascita: n, sesso: setupSx });
+  await idb.put('kv', S.set, 'set'); await sporca(); renderOggi();
 };
-$('setupAltezza').addEventListener('keydown', e => { if (e.key === 'Enter') $('setupOk').click(); });
+function renderBilancio(d) {
+  const b = bilancio(d), box = $('bilOggi');
+  if (!b) { box.innerHTML = `<p class="hint" style="margin:0">${S.set.altezza && S.set.nascita && S.set.sesso ? 'Pesati almeno una volta per vedere il bilancio.' : 'Inserisci altezza, data di nascita e sesso (qui sopra o in Obiettivi) per vedere quanto consumi.'}</p>`; return; }
+  const sp = attDel(d);
+  box.innerHTML = `<div class="r"><span>Metabolismo a riposo</span><span>${kc(b.base)}</span></div>
+    <div class="r"><span>Vita di tutti i giorni</span><span>+${kc(b.vita)}</span></div>
+    <div class="r"><span>Sport${sp.length ? ` <small>(${sp.map(a => TIPI[a.tipo].nome.toLowerCase()).join(', ')})</small>` : ''}</span><span>+${kc(b.sport)}</span></div>
+    <div class="r tot"><span>Consumo stimato</span><span>${kc(b.consumo)} kcal</span></div>
+    ${b.deficit ? `<div class="r"><span>Deficit per il tuo ritmo <small>(${f1(ritmoKg())} kg/sett)</small></span><span>−${kc(b.deficit)}</span></div>
+    <div class="r ev"><span>Da mangiare circa</span><span>${kc(b.mangia)} kcal</span></div>` : ''}
+    <p class="nota">${b.limitato ? 'Non scendere sotto questa cifra: meglio un ritmo più lento. ' : ''}Stime da formule (Mifflin-St Jeor e MET): usale come ordine di grandezza, la bilancia dice la verità.</p>`;
+}
 const passo = a => { const s = a.min * 60 / a.km; return `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}`; };
 function renderSettimana(box, meta, d) {
   const gg = settimanaDi(d), st = S.set;
@@ -244,7 +291,7 @@ async function salvaMisureOra() {
   g.vita = v != null && v > 40 && v < 200 ? Math.round(v * 10) / 10 : null;
   g.nota = $('inNota').value.trim() || null;
   await salvaGiorno(g);
-  if (giornoSel === d && tab === 'oggi') { $('hero').innerHTML = heroPeso(d); renderSettimana($('settOggi'), $('settMeta'), d); $('salvato').textContent = 'Salvato ✓'; }
+  if (giornoSel === d && tab === 'oggi') { $('hero').innerHTML = heroPeso(d); renderBilancio(d); renderSettimana($('settOggi'), $('settMeta'), d); $('salvato').textContent = 'Salvato ✓'; }
 }
 async function salvaGiorno(g) {
   const vuoto = g.peso == null && g.vita == null && !g.nota && g.energia == null;
@@ -390,11 +437,29 @@ $('attDel').onclick = async () => {
 };
 
 /* ---------- CONFRONTO ---------- */
-const conf = { posa: 'fronte', modo: 'cursore', a: null, b: null, pos: 50, i: 0, fps: 4, play: false, timer: null };
+const conf = { posa: 'fronte', modo: 'sfoglia', si: null, a: null, b: null, pos: 50, i: 0, fps: 4, play: false, timer: null };
 function fotoDi(posa) { return Object.values(S.foto).filter(f => f.posa === posa).sort((a, b) => a.d < b.d ? -1 : 1); }
+function renderRiepilogo() {
+  const i = inizio(), m = mediaFinoA(today()), giorni = Math.max(0, diffDays(i.d, today())) + 1;
+  const att = Object.values(S.att).filter(a => a.d >= i.d);
+  const ore = t => att.filter(a => a.tipo === t).reduce((q, a) => q + (a.min || 0), 0) / 60;
+  const km = att.filter(a => a.tipo === 'corsa').reduce((q, a) => q + (a.km || 0), 0);
+  const peso = pesoRif(today()), kcal = att.reduce((q, a) => q + kcalAtt(a, peso), 0);
+  const vi = vitaIni(), vf = vitaFinoA(today());
+  const nf = new Set(Object.values(S.foto).map(f => f.d)).size;
+  $('riepMeta').textContent = `dal ${fmtDY(i.d)}`;
+  const t = (k, v, s2) => `<div class="tile"><div class="k">${k}</div><div class="v num">${v}</div><div class="s">${s2}</div></div>`;
+  $('riep').innerHTML = t('Giorni', giorni, `${nf} con foto`)
+    + t('Peso', m && i.peso != null ? segno(m.v - i.peso) : '—', 'kg, media 7 gg')
+    + t('Vita', vi != null && vf && vf.v !== vi ? segno(vf.v - vi) : '—', 'cm')
+    + t('Corsa', f1(km), `km · ${f1(ore('corsa'))} ore`)
+    + t('Tennis', f1(ore('tennis')), `ore · ${att.filter(a => a.tipo === 'tennis').length} volte`)
+    + t('Sport', kc(kcal), 'kcal bruciate (stima)');
+}
 function renderConfronto() {
+  renderRiepilogo();
   $('confPosa').innerHTML = POSE.map(p => `<button data-p="${p.id}" class="${conf.posa === p.id ? 'on' : ''}">${p.nome}</button>`).join('');
-  $('confModo').innerHTML = [['cursore', 'Cursore'], ['affiancate', 'Affiancate'], ['timelapse', 'Timelapse']].map(([k, n]) => `<button data-m="${k}" class="${conf.modo === k ? 'on' : ''}">${n}</button>`).join('');
+  $('confModo').innerHTML = [['sfoglia', 'Sfoglia'], ['cursore', 'Cursore'], ['affiancate', 'Affiancate'], ['timelapse', 'Timelapse']].map(([k, n]) => `<button data-m="${k}" class="${conf.modo === k ? 'on' : ''}">${n}</button>`).join('');
   const lista = fotoDi(conf.posa), nome = POSE.find(p => p.id === conf.posa).nome;
   if (lista.length < 2) {
     $('confSel').hidden = true; $('confDelta').innerHTML = '';
@@ -404,10 +469,36 @@ function renderConfronto() {
   if (!ids.includes(conf.a)) conf.a = ids[0];
   if (!ids.includes(conf.b) || conf.b === conf.a) conf.b = ids[ids.length - 1];
   const opt = sel => lista.map(f => `<option value="${f.id}"${f.id === sel ? ' selected' : ''}>${fmtDY(f.d)}</option>`).join('');
-  $('confSel').hidden = conf.modo === 'timelapse';
+  $('confSel').hidden = conf.modo === 'timelapse' || conf.modo === 'sfoglia';
   $('confA').innerHTML = opt(conf.a); $('confB').innerHTML = opt(conf.b);
   const A = S.foto[conf.a], B = S.foto[conf.b];
-  if (conf.modo === 'cursore') {
+  if (conf.modo === 'sfoglia') {
+    fermaTL();
+    if (conf.si == null || conf.si >= lista.length) conf.si = lista.length - 1;
+    $('confStage').innerHTML = `<div class="stage sf" id="sf" tabindex="0" aria-label="Foto: trascina a destra e sinistra per sfogliare"><img id="sfImg" alt=""><div class="over" id="sfOver"></div><div class="bar"><i id="sfPos"></i></div><span class="hintsf" id="sfHint">‹ trascina per sfogliare ›</span></div>
+      <div class="strip" id="strip">${lista.map((f, k) => `<button data-k="${k}" aria-label="${fmtDY(f.d)}"><img src="${fotoUrl(f.id)}" alt=""></button>`).join('')}</div>`;
+    lista.forEach(f => { const im = new Image(); im.decoding = 'async'; im.src = fotoUrl(f.id); });
+    const st = $('sf'), strip = $('strip');
+    const mostra = (k, scorri = true) => {
+      conf.si = k = clamp(k, 0, lista.length - 1); const f = lista[k], mm = mediaFinoA(f.d);
+      $('sfImg').src = fotoUrl(f.id);
+      $('sfOver').innerHTML = `${fmtDY(f.d)}<small>giorno ${diffDays(lista[0].d, f.d) + 1} di ${diffDays(lista[0].d, lista[lista.length - 1].d) + 1}${mm ? ` · ${f1(mm.v)} kg` : ''}</small>`;
+      $('sfPos').style.left = (lista.length > 1 ? k / (lista.length - 1) * 100 : 0) + '%';
+      strip.querySelector('.on')?.classList.remove('on');
+      const b = strip.children[k]; b.classList.add('on');
+      if (scorri) strip.scrollLeft = b.offsetLeft - strip.clientWidth / 2 + b.clientWidth / 2;
+    };
+    mostra(conf.si);
+    let x0 = null, k0 = 0;
+    st.onpointerdown = e => { st.setPointerCapture(e.pointerId); x0 = e.clientX; k0 = conf.si; $('sfHint').style.opacity = 0; };
+    st.onpointermove = e => { if (x0 == null) return; const passo = clamp(st.clientWidth / lista.length, 5, 30); const k = k0 + Math.round((e.clientX - x0) / passo); if (k !== conf.si) mostra(k); };
+    st.onpointerup = st.onpointercancel = () => { x0 = null; };
+    st.onkeydown = e => { if (e.key === 'ArrowRight') mostra(conf.si + 1); if (e.key === 'ArrowLeft') mostra(conf.si - 1); };
+    strip.onclick = e => { const b = e.target.closest('[data-k]'); if (b) mostra(+b.dataset.k, false); };
+    confDelta(lista[0], lista[conf.si]);
+    st.addEventListener('pointerup', () => confDelta(lista[0], lista[conf.si]));
+    strip.addEventListener('click', () => confDelta(lista[0], lista[conf.si]));
+  } else if (conf.modo === 'cursore') {
     fermaTL();
     $('confStage').innerHTML = `<div class="stage" id="stage"><img src="${fotoUrl(B.id)}" alt="Dopo, ${fmtDY(B.d)}"><img id="imgA" src="${fotoUrl(A.id)}" alt="Prima, ${fmtDY(A.d)}" style="clip-path:inset(0 ${100 - conf.pos}% 0 0)"><div class="handle" id="handle" style="left:${conf.pos}%"></div><span class="lab" style="left:10px">${fmtD(A.d)}</span><span class="lab" style="right:10px">${fmtD(B.d)}</span></div><p class="hint c" style="margin-top:8px">Trascina la linea per scoprire il prima e il dopo</p>`;
     const st = $('stage');
@@ -446,7 +537,7 @@ function confDelta(A, B) {
     <div class="tile"><div class="k">Peso</div><div class="v num">${dp == null ? '—' : segno(dp)}</div><div class="s">kg, media 7 gg</div></div>
     <div class="tile"><div class="k">Vita</div><div class="v num">${dv == null ? '—' : segno(dv)}</div><div class="s">cm</div></div>`;
 }
-$('confPosa').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { conf.posa = b.dataset.p; conf.a = conf.b = null; conf.i = 0; fermaTL(); renderConfronto(); } };
+$('confPosa').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { conf.posa = b.dataset.p; conf.a = conf.b = null; conf.i = 0; conf.si = null; fermaTL(); renderConfronto(); } };
 $('confModo').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { conf.modo = b.dataset.m; fermaTL(); renderConfronto(); } };
 $('confA').onchange = () => { conf.a = $('confA').value; renderConfronto(); };
 $('confB').onchange = () => { conf.b = $('confB').value; renderConfronto(); };
@@ -670,6 +761,7 @@ function renderObiettivi() {
     if (h && m) { const bmi = m.v / (h / 100) ** 2; hero += `<div class="row" style="margin-top:6px"><span>Indice di massa corporea <b>${f1(bmi)}</b></span><span>Ritmo <b>${f1(ritmoKg())} kg</b>/sett</span></div>`; }
   }
   $('obHero').innerHTML = hero;
+  renderCorpo();
   const tp = tappe();
   const prossima = tp.find(t => !t.quando);
   $('tappe').innerHTML = tp.length ? tp.map(t => `<div class="tappa${t.quando ? ' ok' : t === prossima ? ' prox' : ''}"><span class="bx"></span><div><div class="t">${t.nome}</div><div class="d">${t.quando ? `raggiunta il ${fmtDY(t.quando)}` : t === prossima && m ? `mancano ${f1(Math.max(0, m.v - t.v))} kg` : 'da raggiungere'}</div></div><span class="v num">${f1(t.v)}</span></div>`).join('')
@@ -680,6 +772,8 @@ function renderObiettivi() {
   sv('obAltezza', h); sv('obPesoIni', S.set.pesoIniziale); sv('obPesoOb', o); sv('obVitaIni', S.set.vitaIniziale); sv('obVitaOb', S.set.vitaObiettivo);
   sv('obSess', S.set.sessSett); sv('obMin', S.set.minSett); sv('obFoto', S.set.fotoSett); sv('obPesate', S.set.pesateSett);
   if (document.activeElement !== $('obInizio')) $('obInizio').value = S.set.dataInizio || '';
+  if (document.activeElement !== $('obNascita')) $('obNascita').value = S.set.nascita || '';
+  [...$('obSesso').children].forEach(b => b.classList.toggle('on', b.dataset.sx === S.set.sesso));
   $('obPesoIni').placeholder = i.peso != null && S.set.pesoIniziale == null ? `${f1(i.peso)} (prima pesata)` : 'kg';
   $('obInizio').title = 'Se vuota, conta dalla prima pesata';
   const vi = vitaIni(); $('obVitaIni').placeholder = vi != null && S.set.vitaIniziale == null ? `${f1(vi)} (prima misura)` : 'cm';
@@ -703,6 +797,32 @@ for (const [id, [k, lo, hi, q, def]] of Object.entries(CAMPI)) {
     $(id).value = ''; salvaSet();
   });
 }
+function renderCorpo() {
+  const a = eta(), m = mediaFinoA(today()), h = S.set.altezza, box = $('bilCorpo');
+  $('bilEta').textContent = a != null ? `${a} anni` : '';
+  if (!h || a == null || !S.set.sesso) { box.innerHTML = '<p class="hint" style="margin:0">Metti altezza, data di nascita e sesso qui sotto per vedere i tuoi bilanci.</p>'; return; }
+  const peso = m?.v ?? inizio().peso, i = inizio();
+  if (!peso) { box.innerHTML = '<p class="hint" style="margin:0">Pesati per vedere i tuoi bilanci.</p>'; return; }
+  const bmi = peso / (h / 100) ** 2, gr = grassoStimato(bmi, a), base = bmr(peso), fcmax = Math.round(208 - 0.7 * a);
+  const vita = vitaFinoA(today()), rv = vita ? vita.v / h : null;
+  const bmiIni = i.peso ? i.peso / (h / 100) ** 2 : null, grIni = bmiIni ? grassoStimato(bmiIni, eta(i.d)) : null;
+  const pg = gr != null ? peso * gr / 100 : null, pgIni = grIni != null && i.peso ? i.peso * grIni / 100 : null;
+  const rr = ritmoReale();
+  box.innerHTML = `<div class="r"><span>Indice di massa corporea</span><span>${f1(bmi)} <small>${bmi < 18.5 ? 'sotto' : bmi < 25 ? 'norma' : bmi < 30 ? 'sovrappeso' : 'obesità'}</small></span></div>
+    <div class="r"><span>Massa grassa stimata</span><span>${f1(gr)}% <small>${f1(pg)} kg</small></span></div>
+    ${pgIni != null && i.peso !== peso ? `<div class="r"><span>Grasso rispetto all'inizio <small>(stima)</small></span><span>${segno(pg - pgIni)} kg</span></div>` : ''}
+    <div class="r"><span>Massa magra stimata</span><span>${f1(peso - pg)} kg</span></div>
+    ${rv ? `<div class="r"><span>Rapporto vita / altezza</span><span>${rv.toLocaleString('it-IT', { maximumFractionDigits: 2, minimumFractionDigits: 2 })} <small>${rv < 0.5 ? 'ok' : 'sopra 0,50'}</small></span></div>` : ''}
+    <div class="r tot"><span>Metabolismo a riposo</span><span>${kc(base)} kcal</span></div>
+    <div class="r"><span>Consumo senza sport</span><span>${kc(base * 1.2)} kcal</span></div>
+    ${rr != null ? `<div class="r"><span>Deficit reale <small>(dalla bilancia, ultime 4 sett.)</small></span><span>${rr > 0 ? '−' : '+'}${kc(Math.abs(rr) * 7700 / 7)} kcal/giorno</span></div>` : ''}
+    <div class="r tot"><span>Frequenza cardiaca max stimata</span><span>${fcmax} bpm</span></div>
+    <div class="r"><span>Corsa facile (zona 2)</span><span>${Math.round(fcmax * 0.6)}–${Math.round(fcmax * 0.7)} bpm</span></div>
+    <div class="r"><span>Soglia (zona 4)</span><span>${Math.round(fcmax * 0.8)}–${Math.round(fcmax * 0.9)} bpm</span></div>
+    <p class="nota">Massa grassa con la formula di Deurenberg (da IMC, età e sesso) e frequenza massima con quella di Tanaka: sono stime, una bilancia impedenziometrica o un test da sforzo sono più precisi.</p>`;
+}
+$('obNascita').addEventListener('change', () => { const v = $('obNascita').value; S.set.nascita = v && v >= '1920-01-01' && v < today() ? v : null; salvaSet(); });
+$('obSesso').onclick = e => { const b = e.target.closest('[data-sx]'); if (b) { S.set.sesso = b.dataset.sx; salvaSet(); } };
 $('obInizio').addEventListener('change', () => { S.set.dataInizio = $('obInizio').value || null; salvaSet(); });
 $('obRitmo').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { S.set.ritmo = +b.dataset.r; salvaSet(); } };
 $('suggPeso').onclick = e => { const b = e.target.closest('[data-pob]'); if (b) { S.set.pesoObiettivo = +b.dataset.pob; if (S.set.pesoIniziale == null && inizio().peso != null) S.set.pesoIniziale = inizio().peso; salvaSet(); } };
@@ -1072,7 +1192,7 @@ async function creaProva() {
     if ((dow === 3 || dow === 6) && r() < 0.8) await add('tennis', dow === 6 ? 90 : 60, null, dow === 6 ? 'partita' : 'allenamento');
     if (dow === 5 && r() < 0.4) await add('altro', 35, null, 'palestra');
   }
-  await idb.put('kv', { ...DEF, altezza: 180, pesoIniziale: 91.4, dataInizio: start, pesoObiettivo: 82, vitaObiettivo: 90, ritmo: 0.75 }, 'set');
+  await idb.put('kv', { ...DEF, altezza: 180, nascita: '1990-05-14', sesso: 'm', pesoIniziale: 91.4, dataInizio: start, pesoObiettivo: 82, vitaObiettivo: 90, ritmo: 0.75 }, 'set');
   await idb.put('kv', true, 'prova');
 }
 
