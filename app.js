@@ -178,6 +178,7 @@ function heroPeso(d) {
     if (pi != null) { const s = m.v - pi; st = s <= -0.3 ? `<span class="stato su">Avanti di ${f1(-s)} kg sul piano</span>` : s <= 0.3 ? `<span class="stato su">In linea col piano</span>` : `<span class="stato giu">Indietro di ${f1(s)} kg sul piano</span>`; }
     h += `<div class="prog"><i style="width:${pct}%"></i></div><div class="row"><span>Persi <b>${f1(Math.max(0, perso))}</b> di ${f1(i.peso - o)} kg</span>${st}</div>`;
   } else h += `<button class="lnk" data-go="obiettivi">Imposta il tuo obiettivo</button>`;
+  if (S.set.altezza) { const bmi = m.v / (S.set.altezza / 100) ** 2; h += `<div class="row" style="margin-top:8px"><span>Indice di massa corporea <b>${f1(bmi)}</b></span><span>${bmi < 18.5 ? 'sotto la norma' : bmi < 25 ? 'nella norma' : bmi < 30 ? 'sovrappeso' : 'obesità'}</span></div>`; }
   return h;
 }
 function renderOggi() {
@@ -186,7 +187,9 @@ function renderOggi() {
   $('dayTitle').textContent = d === today() ? 'Oggi' : d === addDays(today(), -1) ? 'Ieri' : cap(GSETT[parse(d).getDay()]);
   $('daySub').textContent = fmtLungo(d);
   $('dayNext').disabled = d >= today();
+  $('setupCard').hidden = S.set.altezza != null || DEMO;
   $('hero').innerHTML = heroPeso(d);
+  renderStravaBar();
   const sf = serieFoto();
   $('fotoMeta').textContent = sf > 1 ? `${sf} giorni di fila` : '';
   $('fotoGrid').innerHTML = POSE.map(p => {
@@ -199,11 +202,17 @@ function renderOggi() {
   if (document.activeElement !== $('inNota')) $('inNota').value = g.nota || '';
   $('energia').innerHTML = [1, 2, 3, 4, 5].map(n => `<button class="chip${g.energia === n ? ' on' : ''}" data-en="${n}" aria-pressed="${g.energia === n}">${n}</button>`).join('');
   const att = attDel(d);
-  $('attList').innerHTML = att.length ? att.map(a => `<div class="att" data-att="${a.id}"><span class="ico" aria-hidden="true">${TIPI[a.tipo].ico}</span><div><div class="t">${TIPI[a.tipo].nome}</div><div class="d">${[a.km ? `${f1(a.km)} km` : '', a.km && a.min ? `${passo(a)} /km` : '', esc(a.nota)].filter(Boolean).join(' · ') || 'Tocca per modificare'}</div></div><span class="min num">${a.min || 0}′</span></div>`).join('')
+  $('attList').innerHTML = att.length ? att.map(a => `<div class="att" data-att="${a.id}"><span class="ico" aria-hidden="true">${TIPI[a.tipo].ico}</span><div style="min-width:0"><div class="t">${TIPI[a.tipo].nome}${a.fonte === 'strava' ? '<span class="badge">STRAVA</span>' : ''}</div><div class="d">${[a.km ? `${f1(a.km)} km` : '', a.km && a.min ? `${passo(a)} /km` : '', a.fc ? `♥ ${Math.round(a.fc)}` : '', esc(a.nota)].filter(Boolean).join(' · ') || 'Tocca per modificare'}</div></div><span class="min num">${a.min || 0}′</span></div>`).join('')
     : `<div class="empty">Niente sport ${d === today() ? 'oggi' : 'questo giorno'}.</div>`;
   renderSettimana($('settOggi'), $('settMeta'), d);
   $('salvato').textContent = '';
 }
+$('setupOk').onclick = async () => {
+  const v = num($('setupAltezza').value);
+  if (v == null || v < 100 || v > 230) { $('setupErr').hidden = false; $('setupErr').textContent = 'Scrivi l\'altezza in centimetri, per esempio 180.'; return; }
+  $('setupErr').hidden = true; S.set.altezza = Math.round(v); await idb.put('kv', S.set, 'set'); await sporca(); renderOggi();
+};
+$('setupAltezza').addEventListener('keydown', e => { if (e.key === 'Enter') $('setupOk').click(); });
 const passo = a => { const s = a.min * 60 / a.km; return `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}`; };
 function renderSettimana(box, meta, d) {
   const gg = settimanaDi(d), st = S.set;
@@ -355,6 +364,9 @@ function apriAtt(a) {
   $('attTipo').innerHTML = Object.entries(TIPI).map(([k, t]) => `<button class="chip${attEdit.tipo === k ? ' on' : ''}" data-tipo="${k}">${t.ico} ${t.nome}</button>`).join('');
   $('attMin').value = attEdit.min ?? ''; $('attKm').value = attEdit.km != null ? String(attEdit.km).replace('.', ',') : ''; $('attNota').value = attEdit.nota || '';
   $('attKmL').hidden = attEdit.tipo !== 'corsa'; $('attDel').hidden = !a; $('attErr').hidden = true;
+  const sv = a?.fonte === 'strava';
+  $('attStrava').hidden = !sv;
+  if (sv) $('attStrava').innerHTML = `Preso da Strava${a.modificato ? ', modificato qui: Strava non lo sovrascrive più' : ''}. <a class="lnk-s" href="https://www.strava.com/activities/${a.sid}" target="_blank" rel="noopener">Vedi su Strava</a>`;
   $('dlgAtt').showModal();
 }
 $('addAtt').onclick = () => apriAtt(null);
@@ -365,12 +377,14 @@ $('attOk').onclick = async () => {
   const min = Math.round(num($('attMin').value) || 0), km = attEdit.tipo === 'corsa' ? num($('attKm').value) : null;
   if (min <= 0 || min > 600) { $('attErr').hidden = false; $('attErr').textContent = 'Scrivi quanti minuti (da 1 a 600).'; return; }
   const a = { ...attEdit, min, km: km && km > 0 ? Math.round(km * 100) / 100 : null, nota: $('attNota').value.trim(), fonte: attEdit.fonte || 'manuale' };
+  if (a.fonte === 'strava') { const o = S.att[a.id]; if (!o || o.tipo !== a.tipo || o.min !== a.min || o.km !== a.km || (o.nota || '') !== a.nota) a.modificato = true; }
   if (!a.id) { a.id = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); a.ts = Date.now(); }
   S.att[a.id] = a; await idb.put('attivita', a); await sporca();
   $('dlgAtt').close(); render();
 };
 $('attDel').onclick = async () => {
   if (!attEdit?.id || !confirm('Eliminare questo allenamento?')) return;
+  if (attEdit.fonte === 'strava' && attEdit.sid && !ST.ignora.includes(attEdit.sid)) { ST.ignora.push(attEdit.sid); await salvaST(); }
   delete S.att[attEdit.id]; await idb.del('attivita', attEdit.id); await sporca();
   $('dlgAtt').close(); render();
 };
@@ -882,6 +896,140 @@ $('syncRest').onclick = async () => {
 };
 addEventListener('online', () => { if (S.sync.sporco) pianificaBackup(); });
 
+/* ---------- Strava ----------
+   Il Garmin si sincronizza già su Strava: da lì prendiamo corse, tennis e il resto.
+   Client ID e Secret li inserisce l'utente e restano solo su questo telefono (non vanno nel backup né su GitHub). */
+let ST = { clientId: null, secret: null, access: null, refresh: null, exp: 0, atleta: null, ultimo: null, ultimaAtt: null, dal: null, ignora: [], attesa: null };
+let stvInCorso = false;
+const salvaST = () => idb.put('kv', ST, 'strava');
+const stvCollegato = () => !!ST.refresh;
+const URL_APP = location.origin + location.pathname;
+function tipoDa(act) {
+  const t = act.sport_type || act.type || '', n = act.name || '';
+  if (/Run$/.test(t)) return 'corsa';
+  if (/^Tennis$/i.test(t) || (/tennis/i.test(n) && !/table|ping/i.test(t + n))) return 'tennis';
+  return 'altro';
+}
+async function stvPost(params) {
+  const r = await fetch('https://www.strava.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.message || 'errore ' + r.status); e.status = r.status; e.det = JSON.stringify(j.errors || ''); throw e; }
+  return j;
+}
+function stvSalvaToken(j) { Object.assign(ST, { access: j.access_token, refresh: j.refresh_token, exp: j.expires_at }); if (j.athlete) ST.atleta = [j.athlete.firstname, j.athlete.lastname].filter(Boolean).join(' '); }
+async function stvToken() {
+  if (ST.access && ST.exp * 1000 > Date.now() + 120e3) return ST.access;
+  const j = await stvPost({ client_id: ST.clientId, client_secret: ST.secret, grant_type: 'refresh_token', refresh_token: ST.refresh });
+  stvSalvaToken(j); await salvaST(); return ST.access;
+}
+async function stvScambia(code) {
+  const j = await stvPost({ client_id: ST.clientId, client_secret: ST.secret, code: code.trim(), grant_type: 'authorization_code' });
+  stvSalvaToken(j); ST.attesa = null; await salvaST();
+}
+function spiegaStrava(e) {
+  if (e instanceof TypeError) return 'Sei senza internet: riprovo più tardi.';
+  if (/client_id|client_secret|invalid/i.test(e.message + e.det) && e.status === 400) return 'Client ID o Client Secret non giusti: ricontrollali su strava.com/settings/api.';
+  if (e.status === 401) return 'Strava non riconosce più il collegamento: scollega e ricollega.';
+  if (e.status === 429) return 'Strava dice che abbiamo chiesto troppo: riprovo tra un quarto d\'ora.';
+  return 'Strava: ' + e.message;
+}
+async function syncStrava(manuale) {
+  if (DEMO || !stvCollegato() || stvInCorso) return;
+  stvInCorso = true; stvPrg(manuale ? 'Scarico gli allenamenti da Strava…' : ''); renderStravaBar();
+  let nuovi = 0;
+  try {
+    const tok = await stvToken();
+    const dal = ST.dal || S.set.dataInizio || addDays(today(), -60);
+    let after = Math.floor(parse(dal).getTime() / 1000);
+    if (ST.ultimaAtt) after = Math.max(after, ST.ultimaAtt - 7 * 86400);
+    for (let page = 1; page < 30; page++) {
+      const r = await fetch(`https://www.strava.com/api/v3/athlete/activities?after=${after}&per_page=100&page=${page}`, { headers: { Authorization: 'Bearer ' + tok } });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); const e = new Error(j.message || 'errore ' + r.status); e.status = r.status; throw e; }
+      const lista = await r.json();
+      for (const act of lista) {
+        const sid = String(act.id), id = 's' + sid, d = (act.start_date_local || act.start_date).slice(0, 10);
+        if (d < dal || ST.ignora.includes(sid)) continue;
+        const vecchio = S.att[id]; if (vecchio?.modificato) continue;
+        const tipo = tipoDa(act);
+        const sec = tipo === 'corsa' ? (act.moving_time || act.elapsed_time) : (act.elapsed_time || act.moving_time);
+        const a = { id, sid, d, tipo, min: Math.max(1, Math.round((sec || 0) / 60)), km: tipo === 'corsa' && act.distance ? Math.round(act.distance / 10) / 100 : null, nota: act.name || '', fc: act.average_heartrate || null, dislivello: act.total_elevation_gain || null, sport: act.sport_type || act.type, fonte: 'strava', ts: Date.parse(act.start_date) || Date.now() };
+        if (!vecchio || JSON.stringify({ ...vecchio, ts: 0 }) !== JSON.stringify({ ...a, ts: 0 })) { S.att[id] = a; await idb.put('attivita', a); nuovi++; }
+        const t = Math.floor(Date.parse(act.start_date) / 1000); if (!ST.ultimaAtt || t > ST.ultimaAtt) ST.ultimaAtt = t;
+      }
+      if (lista.length < 100) break;
+    }
+    ST.ultimo = Date.now(); await salvaST();
+    if (nuovi) await sporca();
+    stvPrg(manuale ? (nuovi ? `Fatto: ${nuovi === 1 ? '1 allenamento nuovo o aggiornato' : nuovi + ' allenamenti nuovi o aggiornati'}.` : 'Fatto: niente di nuovo su Strava.') : '');
+    stvErr('');
+  } catch (e) { console.error(e); stvPrg(''); stvErr(spiegaStrava(e)); ST.errore = spiegaStrava(e); }
+  finally { stvInCorso = false; if (nuovi || tab === 'oggi') render(); if ($('dlgStrava').open) statoStrava(); }
+}
+const stvPrg = t => { $('stvPrg').textContent = t; };
+function stvErr(t) { $('stvErr').hidden = !t; $('stvErr').textContent = t || ''; if (!t) delete ST.errore; }
+function renderStravaBar() {
+  const b = $('stravaBar'); if (!b) return;
+  if (DEMO) { b.innerHTML = '<span>In prova Strava è spento.</span>'; return; }
+  if (!stvCollegato()) { b.innerHTML = '<span>Il Garmin finisce già su Strava: collegalo e gli allenamenti arrivano da soli.</span><button class="btn strava sm" id="stvApri">Collega Strava</button>'; return; }
+  b.innerHTML = `<span>${stvInCorso ? 'Sincronizzo con Strava…' : ST.errore ? esc(ST.errore) : `Strava aggiornato ${ST.ultimo ? quando(ST.ultimo) : 'mai'}`}</span><button class="btn ghost sm" id="stvApri">Strava</button>`;
+}
+function statoStrava() {
+  const on = stvCollegato();
+  $('stvSetup').hidden = on; $('stvOn').hidden = !on; $('stvOff').hidden = !on && !ST.clientId;
+  $('stvGo').textContent = on ? 'Sincronizza ora' : 'Collega Strava';
+  $('stvGo').disabled = stvInCorso || DEMO;
+  if (!on) { if (document.activeElement !== $('stvId')) $('stvId').value = ST.clientId || ''; if (document.activeElement !== $('stvSecret')) $('stvSecret').value = ST.secret ? '••••••••' + ST.secret.slice(-4) : ''; }
+  const n = Object.values(S.att).filter(a => a.fonte === 'strava').length;
+  if (on) $('stvStat').innerHTML = `Collegato${ST.atleta ? ` come <b>${esc(ST.atleta)}</b>` : ''}<br>Ultima sincronizzazione: <b>${ST.ultimo ? quando(ST.ultimo) : 'mai'}</b><br>Allenamenti presi da Strava: <b>${n}</b>`;
+  if (document.activeElement !== $('stvDal')) $('stvDal').value = ST.dal || S.set.dataInizio || addDays(today(), -60);
+}
+function apriStrava() { stvPrg(''); stvErr(ST.errore || ''); $('stvCodice').hidden = true; $('stvGo').hidden = false; $('stvIncolla').hidden = false; statoStrava(); $('dlgStrava').showModal(); }
+document.addEventListener('click', e => { if (e.target.closest('#stvApri')) apriStrava(); });
+$('stvClose').onclick = () => $('dlgStrava').close();
+async function leggiCredenziali() {
+  const id = $('stvId').value.trim(), sec = $('stvSecret').value.trim();
+  if (!/^\d+$/.test(id)) { stvErr('Il Client ID è un numero: copialo da strava.com/settings/api.'); return false; }
+  if (!sec.startsWith('••••')) { if (!/^[0-9a-f]{20,}$/i.test(sec)) { stvErr('Il Client Secret è una lunga serie di lettere e numeri: copialo con "Mostra" da strava.com/settings/api.'); return false; } ST.secret = sec; }
+  if (!ST.secret) { stvErr('Manca il Client Secret.'); return false; }
+  ST.clientId = id; await salvaST(); return true;
+}
+$('stvGo').onclick = async () => {
+  stvErr('');
+  if (stvCollegato()) return syncStrava(true);
+  if (!(await leggiCredenziali())) return;
+  ST.attesa = 'fisico' + Math.random().toString(36).slice(2, 10); await salvaST();
+  location.href = `https://www.strava.com/oauth/authorize?client_id=${encodeURIComponent(ST.clientId)}&redirect_uri=${encodeURIComponent(URL_APP)}&response_type=code&approval_prompt=auto&scope=activity:read_all&state=${ST.attesa}`;
+};
+$('stvCodeOk').onclick = async () => {
+  stvErr(''); const c = $('stvCode').value.trim(); if (!c) return;
+  if (!stvCollegato() && !ST.clientId && !(await leggiCredenziali())) return;
+  try { stvPrg('Collego Strava…'); await stvScambia(c); $('stvCode').value = ''; $('stvIncolla').open = false; statoStrava(); await syncStrava(true); }
+  catch (e) { stvPrg(''); stvErr(spiegaStrava(e)); }
+};
+$('stvCopia').onclick = async () => { try { await navigator.clipboard.writeText($('stvCodiceTxt').textContent); $('stvCopia').textContent = 'Copiato ✓'; } catch (e) { } };
+$('stvDal').addEventListener('change', async () => { const v = $('stvDal').value; if (!v) return; const prima = ST.dal; ST.dal = v; if (!prima || v < prima) ST.ultimaAtt = null; await salvaST(); });
+$('stvOff').onclick = async () => {
+  if (!confirm('Scollegare Strava? Gli allenamenti già presi restano. Se lo ricolleghi dovrai autorizzare di nuovo.')) return;
+  if (ST.access) fetch('https://www.strava.com/oauth/deauthorize', { method: 'POST', headers: { Authorization: 'Bearer ' + ST.access } }).catch(() => {});
+  Object.assign(ST, { access: null, refresh: null, exp: 0, atleta: null, ultimo: null, attesa: null }); delete ST.errore; await salvaST(); statoStrava(); renderStravaBar();
+};
+// Ritorno da Strava con ?code=…&state=fisico…
+async function ritornoStrava() {
+  const q = new URLSearchParams(location.search), state = q.get('state') || '';
+  if (!state.startsWith('fisico')) return;
+  history.replaceState(null, '', location.pathname + (DEMO ? '?demo' : ''));
+  const code = q.get('code'), err = q.get('error'), scope = q.get('scope') || '';
+  apriStrava();
+  if (err) { stvErr('Su Strava non hai dato il permesso: tocca di nuovo "Collega Strava" e premi Autorizza.'); return; }
+  if (!code) return;
+  if (!/activity:read/.test(scope)) { stvErr('Su Strava hai tolto la spunta sulle attività: ricollega lasciandola attiva.'); return; }
+  if (!ST.clientId || !ST.secret) { $('stvSetup').hidden = true; $('stvGo').hidden = true; $('stvCodice').hidden = false; $('stvCodiceTxt').textContent = code; $('stvIncolla').hidden = true; return; }
+  try { stvPrg('Collego Strava…'); await stvScambia(code); statoStrava(); await syncStrava(true); }
+  catch (e) { stvPrg(''); stvErr(spiegaStrava(e)); }
+}
+function stravaAutomatico() { if (stvCollegato() && (!ST.ultimo || Date.now() - ST.ultimo > 30 * 60e3)) syncStrava(false); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !DEMO) stravaAutomatico(); });
+
 /* ---------- prova con dati inventati ---------- */
 function rnd(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 async function sagoma(posa, k, r) {
@@ -932,8 +1080,11 @@ async function creaProva() {
 (async () => {
   if (DEMO) await creaProva();
   await leggiTutto();
+  ST = { ...ST, ...((await idb.get('kv', 'strava')) || {}) };
   render();
   if (!DEMO) {
+    await ritornoStrava();
+    stravaAutomatico();
     firebase().catch(() => {});
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
     if (tokenOk() && S.sync.sporco) pianificaBackup();
