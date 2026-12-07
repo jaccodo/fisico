@@ -892,6 +892,7 @@ async function caricaFile(meta, blob, fileId) {
   return (await r.json()).id;
 }
 function spiegaErrore(e) {
+  if (e.mio) return e.message;
   if (e.reason === 'accessNotConfigured' || /has not been used|is disabled/i.test(e.message)) return 'Le API di Google Drive non sono attive nel progetto Google dell\'app. Va attivata “Google Drive API” nella console (una volta sola).';
   if (e.status === 401) return 'L\'accesso a Google è scaduto: tocca di nuovo “Fai backup ora”.';
   if (e.status === 403) return 'Google Drive ha rifiutato l\'operazione: ' + e.message;
@@ -901,6 +902,7 @@ function spiegaErrore(e) {
 const prg = t => { $('syncPrg').textContent = t; };
 function mostraErr(t) { $('syncErr').hidden = !t; $('syncErr').textContent = t || ''; }
 
+let dopoRipristina = false;
 async function eseguiBackup(silenzioso) {
   if (inCorso || !tokenOk()) return false;
   inCorso = true; aggiornaStatoSync(); mostraErr('');
@@ -910,36 +912,59 @@ async function eseguiBackup(silenzioso) {
       const id = (await cercaCartella(CARTELLA)) || (await creaCartella(CARTELLA));
       if (id !== S.sync.folder) Object.assign(S.sync, { folder: id, fotoFolder: null, datiId: null, files: {}, cestino: [] });
     }
-    if (!(await esiste(S.sync.fotoFolder))) { S.sync.fotoFolder = (await cercaCartella('Foto', S.sync.folder)) || (await creaCartella('Foto', S.sync.folder)); S.sync.files = {}; }
+    // Telefono nuovo o app reinstallata: su Drive c’è già un backup che questo telefono non ha mai letto.
+    if (!S.sync.datiId) {
+      const gia = await trova(`name='dati.json' and '${S.sync.folder}' in parents and trashed=false`);
+      if (gia.length) {
+        if (silenzioso) throw Object.assign(new Error('Su Drive c’è già un backup fatto prima: apri Backup e scegli se ripristinarlo o sovrascriverlo.'), { mio: true });
+        if (!confirm('Su Drive c’è già un backup, fatto da un altro telefono o prima di reinstallare l’app.\n\nOK = sovrascrivilo con i dati di questo telefono\nAnnulla = prima ripristina il backup qui')) { dopoRipristina = true; return false; }
+        S.sync.datiId = gia[0].id;
+      }
+    }
+    if (!(await esiste(S.sync.fotoFolder))) S.sync.fotoFolder = (await cercaCartella('Foto', S.sync.folder)) || (await creaCartella('Foto', S.sync.folder));
     await salvaSync();
+    // Ogni foto ha un solo file su Drive e il backup lo sovrascrive: mai copie, anche dopo una reinstallazione o su un altro telefono.
+    prg('Controllo cosa c\'è già su Drive…');
+    const suDrive = {};
+    for (const x of await trova(`'${S.sync.fotoFolder}' in parents and trashed=false`)) {
+      const k = x.appProperties?.fisico || (x.name.match(/^(\d{4}-\d{2}-\d{2}) (\w+)\.jpg$/) || []).slice(1).join('_');
+      if (!k) continue;
+      const g = suDrive[k];
+      if (!g) { suDrive[k] = x; continue; }
+      const tieni = x.id === S.sync.files[k]?.fileId ? x : g;          // tengo quello che conosco, l'altro va nel cestino
+      S.sync.cestino.push((tieni === x ? g : x).id); suDrive[k] = tieni;
+    }
+    for (const k of Object.keys(S.sync.files)) if (!suDrive[k]) delete S.sync.files[k];   // tolto a mano da Drive: lo ricarico
+    for (const [k, x] of Object.entries(suDrive)) if (S.sync.files[k]?.fileId !== x.id) S.sync.files[k] = { fileId: x.id, ts: +x.appProperties?.ts || -1 };
     const daFare = Object.values(S.foto).filter(f => S.sync.files[f.id]?.ts !== f.ts);
     let k = 0;
     for (const f of daFare) {
       prg(`Carico le foto: ${++k} di ${daFare.length}`);
-      const nome = `${f.d} ${f.posa}.jpg`, prima = S.sync.files[f.id];
+      const meta = { name: `${f.d} ${f.posa}.jpg`, appProperties: { fisico: f.id, ts: String(f.ts) } }, prima = S.sync.files[f.id];
       let id = null;
-      if (prima) { try { id = await caricaFile({ name: nome }, f.blob, prima.fileId); } catch (e) { if (e.status !== 404) throw e; } }
-      if (!id) id = await caricaFile({ name: nome, parents: [S.sync.fotoFolder], appProperties: { fisico: f.id, ts: String(f.ts) } }, f.blob);
+      if (prima) { try { id = await caricaFile(meta, f.blob, prima.fileId); } catch (e) { if (e.status !== 404) throw e; } }
+      if (!id) id = await caricaFile({ ...meta, parents: [S.sync.fotoFolder] }, f.blob);
       S.sync.files[f.id] = { fileId: id, ts: f.ts }; await salvaSync();
     }
+    prg('Salvo i numeri (dati.json)…');
+    const dati = new Blob([JSON.stringify({ app: 'Fisico', versione: 1, salvato: new Date().toISOString(), impostazioni: S.set, giorni: Object.values(S.giorni), attivita: Object.values(S.att) }, null, 1)], { type: 'application/json' });
+    const tuttiDati = await trova(`name='dati.json' and '${S.sync.folder}' in parents and trashed=false`);
+    const datiOk = tuttiDati.find(x => x.id === S.sync.datiId) || tuttiDati[0];
+    for (const x of tuttiDati) if (x !== datiOk) S.sync.cestino.push(x.id);
+    const did = await caricaFile(datiOk ? { name: 'dati.json' } : { name: 'dati.json', parents: [S.sync.folder] }, dati, datiOk?.id);
     while (S.sync.cestino.length) {
-      prg('Tolgo dal backup le foto eliminate…');
+      prg('Tolgo i file vecchi o doppi…');
       const id = S.sync.cestino[0];
       try { await gd(`${API}/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); } catch (e) { if (e.status !== 404) throw e; }
       S.sync.cestino.shift(); await salvaSync();
     }
-    prg('Salvo i numeri (dati.json)…');
-    const dati = new Blob([JSON.stringify({ app: 'Fisico', versione: 1, salvato: new Date().toISOString(), impostazioni: S.set, giorni: Object.values(S.giorni), attivita: Object.values(S.att) }, null, 1)], { type: 'application/json' });
-    let did = null;
-    if (S.sync.datiId) { try { did = await caricaFile({ name: 'dati.json' }, dati, S.sync.datiId); } catch (e) { if (e.status !== 404) throw e; } }
-    if (!did) { const es = await trova(`name='dati.json' and '${S.sync.folder}' in parents and trashed=false`); did = await caricaFile(es[0] ? { name: 'dati.json' } : { name: 'dati.json', parents: [S.sync.folder] }, dati, es[0]?.id); }
     Object.assign(S.sync, { datiId: did, ultimo: Date.now(), sporco: false }); await salvaSync();
     prg(`Fatto: ${Object.keys(S.foto).length} foto e tutti i numeri sono su Drive.`);
     return true;
   } catch (e) {
     console.error(e); prg(''); if (!silenzioso || $('dlgSync').open) mostraErr(spiegaErrore(e)); else mostraBanner(spiegaErrore(e));
     return false;
-  } finally { inCorso = false; aggiornaStatoSync(); if ($('dlgSync').open) statoDialog(); if (tab === 'oggi') renderBannerBk(); }
+  } finally { inCorso = false; aggiornaStatoSync(); if ($('dlgSync').open) statoDialog(); if (tab === 'oggi') renderBannerBk(); if (dopoRipristina) { dopoRipristina = false; eseguiRipristino(); } }
 }
 async function eseguiRipristino() {
   if (inCorso || !tokenOk()) return;
@@ -972,7 +997,7 @@ async function eseguiRipristino() {
       for (const f of files) if (S.foto[f.appProperties.fisico] && !S.sync.files[f.appProperties.fisico]) S.sync.files[f.appProperties.fisico] = { fileId: f.id, ts: -1 };
     }
     Object.assign(S.sync, { folder: root, fotoFolder: fotoF, datiId: dj[0]?.id || null }); await salvaSync();
-    prg(`Ripristino fatto: ${n} foto scaricate e numeri aggiornati.`);
+    prg(`Ripristino fatto: ${n === 1 ? '1 foto scaricata' : n + ' foto scaricate'} e numeri aggiornati.`);
     render();
   } catch (e) { console.error(e); prg(''); mostraErr(spiegaErrore(e).replace('Backup non riuscito', 'Ripristino non riuscito')); }
   finally { inCorso = false; aggiornaStatoSync(); statoDialog(); }
